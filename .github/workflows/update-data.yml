@@ -18,8 +18,10 @@ concurrency:
 
 jobs:
   # 第一個工作：抓資料、打包網站
+  # 水利署自 2026-11-27 起擋掉台灣以外的連線，所以收集資料改在使用者自己的 Mac（self-hosted runner）上執行；
+  # Mac 關機或睡眠時，工作會排隊等 Mac 上線（最多 24 小時），而 API 保留 24 小時資料，每天開機一次就不會缺日。
   build:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS]
     steps:
       - uses: actions/checkout@v4
 
