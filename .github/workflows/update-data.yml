@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 第一個工作：抓資料、打包網站
+  # 第一個工作：在台灣的 Mac 抓資料、存回 repository、準備網站檔案
   # 水利署自 2026-11-27 起擋掉台灣以外的連線，所以收集資料改在使用者自己的 Mac（self-hosted runner）上執行；
   # Mac 關機或睡眠時，工作會排隊等 Mac 上線（最多 24 小時），而 API 保留 24 小時資料，每天開機一次就不會缺日。
   build:
@@ -56,9 +56,12 @@ jobs:
         run: |
           if [ -d data ]; then cp -r data _site/data; fi
 
-      - uses: actions/upload-pages-artifact@v3
+      # Mac 沒有 upload-pages-artifact 需要的 gtar，先用一般 artifact 交給下一個工作
+      - uses: actions/upload-artifact@v4
         with:
+          name: site
           path: _site
+          retention-days: 1
 
       # 公開 repo 若 60 天沒有任何 commit，GitHub 會自動停用排程；每 25 天留一筆紀錄避免停用
       - name: 保持排程啟用
@@ -74,9 +77,22 @@ jobs:
             git push
           fi
 
-  # 第二個工作：打包完成後才發布（GitHub 官方建議的拆分方式）
-  deploy:
+  # 第二個工作：在 GitHub 的主機把網站打包成 Pages 格式
+  package:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  # 第三個工作：發布網站
+  deploy:
+    needs: package
     runs-on: ubuntu-latest
     environment:
       name: github-pages
