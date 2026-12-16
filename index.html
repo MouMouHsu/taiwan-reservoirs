@@ -65,7 +65,7 @@ tr.row{cursor:pointer}tr.row:hover td{background:var(--pale)}
 tr.det td{background:var(--pale);padding:16px}
 .dgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px}
 .rh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.rg2{display:flex;gap:6px}.chip.sm{min-height:36px;padding:0 12px;font-size:14px}.note{font-size:13px;color:var(--mute);margin:0 0 6px}
-.fig{position:relative;min-height:200px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig{position:relative;min-height:200px}.fig>svg{touch-action:pan-y;position:absolute;inset:0;width:100%;height:100%}
 dl{margin:0;display:grid;grid-template-columns:auto auto;gap:4px 16px;font-size:14px}
 dt{color:var(--mute)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 dl.ops{column-gap:0}dl.ops .lag{display:block;font-size:12px;color:var(--mute)}dl.ops dd{padding-left:16px}dl.ops .gap{height:.55em}dl.ops .div{border-top:1px solid var(--line);padding-top:6px;margin-top:2px}
@@ -306,7 +306,7 @@ function drawFig(s){
  const o=data.find(x=>x.id===s.dataset.id);if(!o)return;
  const pts=dailyPts(o),end=pts.length?+pts.at(-1).t:0;pts.splice(0,pts.findIndex(p=>+p.t>end-(+state.range-0.5)*864e5));const W=s.clientWidth,H=s.clientHeight;
  if(pts.length<2){s.innerHTML=`<text x="8" y="28" font-size="14" fill="currentColor" opacity=".7">${pts.length?'目前只有 1 天的資料，累積 2 天以上才會畫出走勢':'沒有水位資料'}</text>`;return}
- const L=W<520?44:56,R=12,T=12,B=28;
+ const L=W<520?44:56,R=34,T=12,B=28;
  const day=p=>new Date(p.t.getFullYear(),p.t.getMonth(),p.t.getDate());
  const d0=+day(pts[0]),d1=+day(pts.at(-1));
  let lo=Math.min(...pts.map(p=>p.lv)),hi=Math.max(...pts.map(p=>p.lv));
@@ -318,16 +318,26 @@ function drawFig(s){
  const path=body.map((p,i)=>`${i&&(p.t-body[i-1].t)<=1.6*864e5?'L':'M'}${XP(p).toFixed(1)} ${Y(p.lv).toFixed(1)}`).join('');
  const pv=pts.at(-2),lp=pts.at(-1);
  const dash=live&&(+day(lp)-+day(pv))<=1.6*864e5?`<path d="M${XP(pv).toFixed(1)} ${Y(pv.lv).toFixed(1)}L${XP(lp).toFixed(1)} ${Y(lp.lv).toFixed(1)}" fill="none" stroke="var(--w2)" stroke-width="2.5" stroke-dasharray="6 5"/>`:'';
- const lab=d=>live&&+d===d1?'今天':`${d.getMonth()+1}/${d.getDate()}`;
+ const lab=d=>`${live&&+d===d1?'今天 ':''}${d.getMonth()+1}/${d.getDate()}`;
  const yv=[lo,(lo+hi)/2,hi],dec=yv.map(v=>v.toFixed(2)).some((v,i,a)=>a.indexOf(v)!==i)?3:2;
  const yt=yv.map(v=>`<text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">${v.toFixed(dec)}</text><line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".12"/>`).join('');
- const days=pts.map(day),lastX=X(days.at(-1)),tk=[];
- for(const d of days){const x=X(d);if((!tk.length||x-X(tk.at(-1))>=64)&&lastX-x>=64)tk.push(d)}
- tk.push(days.at(-1));
- const xt=W<200?'':tk.map((d,i,a)=>`<text x="${X(d)}" y="${H-8}" font-size="12" text-anchor="${i===0?'start':i===a.length-1?'end':'middle'}" fill="currentColor" opacity=".7">${lab(d)}</text>`).join('');
- const iso=pts.map(p=>`<circle cx="${XP(p)}" cy="${Y(p.lv)}" r="3" fill="var(--w2)"><title>${lab(day(p))}　${p.lv.toFixed(2)} m</title></circle>`).join('');
+ // X 軸刻度：由最右邊往左等距標示日期（含沒有資料的日子），間隔天數依寬度決定
+ const tk=[],nDays=Math.round((d1-d0)/864e5)||1,step=Math.max(1,Math.ceil(56/((W-L-R)/nDays)));
+ for(const d=new Date(d1);+d>=d0;d.setDate(d.getDate()-step))tk.push(new Date(d));
+ const xt=W<200?'':tk.map(d=>`<text x="${X(d)}" y="${H-8}" font-size="12" text-anchor="middle" fill="currentColor" opacity=".7">${lab(d)}</text>`).join('');
+ const iso=pts.map(p=>`<circle cx="${XP(p)}" cy="${Y(p.lv)}" r="3" fill="var(--w2)"/>`).join('');
  const last=pts.at(-1);
- s.innerHTML=`${yt}${xt}${iso}<path d="${path}" fill="none" stroke="var(--w2)" stroke-width="2.5" stroke-linejoin="round"/>${dash}<circle cx="${XP(last)}" cy="${Y(last.lv)}" r="4.5" fill="${live?'var(--bg)':'var(--w3)'}" stroke="${live?'var(--w3)':'var(--bg)'}" stroke-width="${live?2.5:2}"/>`;
+ s.innerHTML=`${yt}${xt}${iso}<path d="${path}" fill="none" stroke="var(--w2)" stroke-width="2.5" stroke-linejoin="round"/>${dash}<circle cx="${XP(last)}" cy="${Y(last.lv)}" r="4.5" fill="${live?'var(--bg)':'var(--w3)'}" stroke="${live?'var(--w3)':'var(--bg)'}" stroke-width="${live?2.5:2}"/><g class="fhov" pointer-events="none"></g>`;
+ // 滑鼠移動或手指點按時，顯示最接近那一天的日期與水位
+ const g=s.querySelector('.fhov');let cur=null;
+ const show=e=>{
+  const x=e.clientX-s.getBoundingClientRect().left,p=pts.reduce((a,b)=>Math.abs(XP(b)-x)<Math.abs(XP(a)-x)?b:a);if(p===cur)return;cur=p;
+  const t=p.t,px=XP(p),py=Y(p.lv),bw=166,bh=46,bx=Math.min(Math.max(px-bw/2,2),W-bw-2),by=py-bh-12>=2?py-bh-12:py+12;
+  const d=`${t.getFullYear()}/${t.getMonth()+1}/${t.getDate()}（${'日一二三四五六'[t.getDay()]}）${live&&p===lp?'今天':''}`;
+  g.innerHTML=`<line x1="${px}" x2="${px}" y1="${T}" y2="${H-B}" stroke="currentColor" opacity=".35"/><circle cx="${px}" cy="${py}" r="5.5" fill="var(--w3)" stroke="var(--bg)" stroke-width="2"/><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="6" fill="var(--bg)" stroke="var(--line)"/><text x="${bx+10}" y="${by+18}" font-size="12" fill="currentColor">${d}</text><text x="${bx+10}" y="${by+36}" font-size="13" font-weight="700" fill="currentColor">水位 ${p.lv.toFixed(2)} m（${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}）</text>`;
+ };
+ s.onpointermove=s.onpointerdown=show;
+ s.onpointerleave=e=>{if(e.pointerType==='mouse'){cur=null;g.innerHTML=''}};
 }
 const figRO=new ResizeObserver(es=>es.forEach(e=>drawFig(e.target)));
 
