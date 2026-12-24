@@ -21,6 +21,8 @@ DAILY = "51023e88-4c76-4dbc-bbb9-470da690d539"   # 水庫每日營運狀況（�
 SITE_URL = os.environ.get("SITE_URL", "").rstrip("/") + "/"
 OUT = os.environ.get("OUT", "_site/history.json")
 KEEP_DAYS = 31
+# 正式資料的起始日：之前的資料不完整（收集中斷），一律不採用
+DATA_START = os.environ.get("DATA_START", "2026-12-07")
 DATA_DIR = os.environ.get("DATA_DIR", "data")
 RETRY_WAIT = int(os.environ.get("RETRY_WAIT", "10"))
 # 歷史查詢用的彙總檔（每次由 data/ 的 CSV 重新產生，只放在發布的網站內，不存回 repository）
@@ -84,6 +86,8 @@ def build_rt_rows(rt, names):
         rid = r.get("reservoiridentifier")
         if len(t) < 16 or lv is None or not rid:
             continue
+        if t[:10] < DATA_START:
+            continue
         key = (t[:10], rid)
         if key in best and best[key]["observed_time"] > t[11:16]:
             continue
@@ -101,6 +105,8 @@ def build_daily_rows(daily):
     for d in daily:
         day = (d.get("datetime") or "")[:10]
         rid = d.get("reservoiridentifier")
+        if day and day < DATA_START:
+            continue
         if not DAY_RE.match(day) or not rid:
             skipped += 1
             continue
@@ -229,6 +235,8 @@ def build_query_files():
             with open(os.path.join(d, fn), encoding="utf-8", newline="") as f:
                 for row in csv.DictReader(f):
                     rid = row["reservoir_id"]
+                    if row["date"] < DATA_START:
+                        continue
                     if row.get("name"):
                         names[rid] = row["name"]
                     if kind == "realtime":
@@ -310,7 +318,7 @@ def main():
     print(f"歷史查詢彙總檔：{build_query_files()} 座水庫")
 
     now_tw = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).replace(tzinfo=None)
-    cutoff = (now_tw - datetime.timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
+    cutoff = max((now_tw - datetime.timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d"), DATA_START)
     for o in hist.values():
         o["s"] = sorted((p for p in o["s"] if p[0] >= cutoff), key=lambda p: p[0])
 
